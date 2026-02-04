@@ -1,8 +1,8 @@
 import discord
-import requests
 import os
 from dotenv import load_dotenv
-
+from ProxmoxService import ProxmoxService
+import time
 load_dotenv()
 
 intents = discord.Intents.default()
@@ -10,10 +10,9 @@ intents.message_content = True
 
 client = discord.Client(intents=intents)
 
-startParams = {"command": './home/wisecam/atm9/runserver.sh'}
-stopParams = {"command": './home/wisecam/atm9/stopserver.sh'}
 
-headers = {"Authorization": os.getenv("PVEAUTH")}
+prox = ProxmoxService()
+
 print(os.getenv("PVEAUTH"))
 @client.event
 async def on_ready():
@@ -21,13 +20,29 @@ async def on_ready():
 
 @client.event
 async def on_message(message):
-    if message.content == '!!start server':
-        r = requests.post(os.getenv("START_URL"), params=startParams, headers=headers, verify=False)
-        if(r.status_code == 200):
-            await message.channel.send('starting')
-    if message.content == '!!stop server':
-        requests.post(os.getenv("STOP_URL"), params=stopParams, headers=headers, verify=False)
-        if(r.status_code == 200):
-            await message.channel.send('stopping')
+    if message.content == '$start server':
+        status = prox.check_minecraft_vm()
+        
+        if(status != "running"):
+            await message.channel.send("starting VM, please wait...")
+        attempts = 0
+        MAX_RETRY = 3       
+        
+        while status != "running" and attempts < MAX_RETRY:
+            attempts += 1
+            prox.start_minecraft_vm()
+            time.sleep(30)
+            status = prox.check_minecraft_vm()
+        if (attempts == 3):
+            await message.channel.send('COULD NOT START VM')
+        start_server_response = prox.start_minecraft_server()
+        if(start_server_response == 200):
+            print('yep')
+            await message.channel.send('starting server')
+
+    if message.content == '$stop server':
+        stop_server_response = prox.stop_minecraft_server()
+        if (stop_server_response == 200):
+            await message.channel.send('stopping server')
 
 client.run(os.getenv("CLIENT_TOKEN"))
